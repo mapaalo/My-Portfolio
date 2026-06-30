@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TAMANGA</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; touch-action: none; font-family: 'Arial Black', Arial, sans-serif; }
+  canvas { display: block; margin: 0 auto; }
+  #ui {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 480px;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 16px; pointer-events: none; z-index: 10;
+  }
+  #lives { color: #f90; font-size: 22px; font-weight: 900; text-shadow: 2px 2px 0 #000; letter-spacing: 2px; }
+  #score-display { color: #4caf50; font-size: 20px; font-weight: 900; text-shadow: 2px 2px 0 #000; }
+  #level-display { color: #b87333; font-size: 16px; font-weight: 900; text-shadow: 1px 1px 0 #000; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="lives">♥♥♥</div>
+  <div id="score-display">0</div>
+  <div id="level-display">LVL 1</div>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const W = 480, H = 720;
+canvas.width = W; canvas.height = H;
+canvas.style.width = Math.min(window.innerWidth, 480) + 'px';
+canvas.style.height = Math.min(window.innerHeight, 720) + 'px';
+
+// --- GAME STATE ---
+let state = 'title'; // title, playing, gameover
+let score = 0, lives = 3, level = 1;
+let enemies = [], particles = [], hitFlashes = [];
+let spawnTimer = 0, spawnInterval = 120;
+let frameCount = 0;
+let playerAnim = 0, playerAttackDir = 0, playerAttackTimer = 0;
+let shakeTimer = 0, shakeX = 0, shakeY = 0;
+let bossWarning = false;
+
+const GROUND = H - 100;
+const PLAYER_X = W / 2;
+const PLAYER_Y = GROUND;
+
+// --- COLOR PALETTE ---
+const C = {
+  green: '#2e7d32',
+  greenLight: '#4caf50',
+  copper: '#b87333',
+  copperLight: '#e09b50',
+  black: '#0a0a0a',
+  orange: '#ff8c00',
+  yellow: '#ffe500',
+  white: '#fff',
+  sky1: '#c0601a',
+  sky2: '#7a2c0a',
+  ground: '#3d2b1f',
+  road: '#5a4a3a',
+};
+
+// --- CHITENGE PATTERN ---
+function drawChitengePattern(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  // base
+  ctx.fillStyle = '#1b5e20';
+  ctx.fillRect(x, y, w, h);
+  // diamond grid
+  ctx.strokeStyle = '#f9a825';
+  ctx.lineWidth = 1.5;
+  const step = 8;
+  for (let i = -h; i < w + h; i += step) {
+    ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i - h, y + h); ctx.stroke();
+  }
+  // dots
+  ctx.fillStyle = '#e53935';
+  for (let dx = x; dx < x + w; dx += step * 2) {
+    for (let dy = y; dy < y + h; dy += step * 2) {
+      ctx.beginPath(); ctx.arc(dx, dy, 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// --- DRAW PLAYER ---
+function drawPlayer(attacking) {
+  const px = PLAYER_X, py = PLAYER_Y;
+  ctx.save();
+  const bob = Math.sin(frameCount * 0.08) * 3;
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(px, py + 2, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Legs
+  const legSwing = Math.sin(frameCount * 0.12) * 8;
+  ctx.fillStyle = '#3e2723';
+  // Left leg
+  ctx.beginPath();
+  ctx.roundRect(px - 12, py - 32 + bob, 10, 34, 3);
+  ctx.fill();
+  // Right leg
+  ctx.beginPath();
+  ctx.roundRect(px + 2, py - 32 + bob, 10, 34, 3);
+  ctx.fill();
+
+  // Shoes
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath(); ctx.ellipse(px - 7, py + bob, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(px + 7, py + bob, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Chitenge jacket body
+  ctx.save();
+  drawChitengePattern(ctx, px - 18, py - 78 + bob, 36, 46);
+  ctx.restore();
+
+  // Jacket outline
+  ctx.strokeStyle = '#f9a825';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(px - 18, py - 78 + bob, 36, 46);
+
+  // Head
+  ctx.fillStyle = '#8d5524';
+  ctx.beginPath(); ctx.ellipse(px, py - 88 + bob, 14, 15, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Hair
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath(); ctx.ellipse(px, py - 98 + bob, 14, 8, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(px - 5, py - 90 + bob, 3.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(px + 5, py - 90 + bob, 3.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath(); ctx.ellipse(px - 5, py - 90 + bob, 2, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(px + 5, py - 90 + bob, 2, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Arms / Attack animation
+  const armSwing = attacking ? (playerAttackDir < 0 ? -40 : 40) : Math.sin(frameCount * 0.1) * 10;
+  // Left arm
+  ctx.fillStyle = '#8d5524';
+  ctx.save();
+  ctx.translate(px - 18, py - 68 + bob);
+  ctx.rotate(attacking && playerAttackDir < 0 ? -0.9 : 0.3);
+  ctx.beginPath(); ctx.roundRect(-4, 0, 8, 28, 4); ctx.fill();
+  // Fist
+  ctx.fillStyle = '#6d4c41';
+  ctx.beginPath(); ctx.ellipse(0, 30, 6, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Right arm
+  ctx.fillStyle = '#8d5524';
+  ctx.save();
+  ctx.translate(px + 18, py - 68 + bob);
+  ctx.rotate(attacking && playerAttackDir > 0 ? 0.9 : -0.3);
+  ctx.beginPath(); ctx.roundRect(-4, 0, 8, 28, 4); ctx.fill();
+  ctx.fillStyle = '#6d4c41';
+  ctx.beginPath(); ctx.ellipse(0, 30, 6, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+// --- ENEMY TYPES ---
+const ENEMY_TYPES = {
+  thug: {
+    name: 'Street Thug',
+    hp: 1, maxHp: 1,
+    color: '#5d4037',
+    bodyColor: '#4e342e',
+    size: 38,
+    speed: 1.2,
+    sequence: ['front'],
+    points: 10,
+  },
+  tout: {
+    name: 'Market Tout',
+    hp: 2, maxHp: 2,
+    color: '#1565c0',
+    bodyColor: '#0d47a1',
+    size: 40,
+    speed: 1.5,
+    sequence: ['front', 'back'],
+    points: 25,
+  },
+  boss: {
+    name: 'Compound Boss',
+    hp: 3, maxHp: 3,
+    color: '#b71c1c',
+    bodyColor: '#7f0000',
+    size: 46,
+    speed: 0.9,
+    sequence: ['front', 'back', 'front'],
+    points: 50,
+  },
+};
+
+function spawnEnemy() {
+  const roll = Math.random();
+  let type;
+  if (level >= 4 && roll < 0.2) type = 'boss';
+  else if (level >= 2 && roll < 0.4) type = 'tout';
+  else type = 'thug';
+
+  const tmpl = ENEMY_TYPES[type];
+  const fromLeft = Math.random() < 0.5;
+  const x = fromLeft ? -50 : W + 50;
+  const dir = fromLeft ? 1 : -1;
+  // current side = where they came from: 'front' = toward player from their start side
+  // "side" for hit purposes: enemies from left are initially 'left', from right 'right'
+  // sequence[0] = 'front' means the first hit must be on the side they're walking FROM (origin)
+  // sequence = array of 'front'|'back', relative to enemy start direction
+  // 'front' = hit them from the side they're facing (coming toward player)
+  // For enemy from left: facing right (toward player), so 'front' = left attack
+  // For enemy from right: facing left (toward player), so 'front' = right attack
+
+  enemies.push({
+    type,
+    x, y: GROUND,
+    dir, // 1 = moving right, -1 = moving left
+    hp: tmpl.hp, maxHp: tmpl.maxHp,
+    color: tmpl.color,
+    bodyColor: tmpl.bodyColor,
+    size: tmpl.size,
+    speed: tmpl.speed * (1 + (level - 1) * 0.12),
+    sequence: [...tmpl.sequence],
+    hitIndex: 0, // which hit in sequence we're waiting for
+    points: tmpl.points,
+    anim: 0,
+    flashTimer: 0,
+    telegraphTimer: 0,
+    dead: false,
+    deathTimer: 0,
+    name: tmpl.name,
+  });
+}
+
+// --- DRAW ENEMY ---
+function drawEnemy(e) {
+  const { x, y, size, color, bodyColor, hp, maxHp, flashTimer, telegraphTimer, dir, type, anim, dead, deathTimer } = e;
+  ctx.save();
+
+  const alpha = dead ? Math.max(0, 1 - deathTimer / 20) : 1;
+  ctx.globalAlpha = alpha;
+
+  const bob = Math.sin(anim * 0.15) * 4;
+  const scaleX = dir < 0 ? -1 : 1; // flip sprite based on direction
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scaleX, 1);
+
+  // Telegraph flash for boss
+  if (telegraphTimer > 0 && !dead) {
+    const pulse = Math.sin(telegraphTimer * 0.5) * 0.5 + 0.5;
+    ctx.shadowColor = '#ff0000';
+    ctx.shadowBlur = 20 * pulse;
+  }
+
+  // Shadow
+  ctx.globalAlpha = alpha * 0.3;
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(0, 2, size * 0.6, size * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = alpha;
+
+  // Legs
+  ctx.fillStyle = '#2c1810';
+  const legOff = Math.sin(anim * 0.2) * 6;
+  ctx.beginPath(); ctx.roundRect(-12, -30 + bob, 10, 32, 3); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(2, -30 + bob, 10, 32, 3); ctx.fill();
+
+  // Shoes
+  ctx.fillStyle = '#111';
+  ctx.beginPath(); ctx.ellipse(-7, bob, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(7, bob, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Body
+  if (type === 'boss') {
+    // Compound Boss: big colorful shirt
+    ctx.fillStyle = flashTimer > 0 ? '#ffff00' : bodyColor;
+    ctx.beginPath(); ctx.roundRect(-18, -68 + bob, 36, 40, 5); ctx.fill();
+    // Chain
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, -55 + bob, 10, 0, Math.PI); ctx.stroke();
+  } else if (type === 'tout') {
+    // Market tout: jacket
+    ctx.fillStyle = flashTimer > 0 ? '#ffff00' : bodyColor;
+    ctx.beginPath(); ctx.roundRect(-15, -65 + bob, 30, 37, 4); ctx.fill();
+    // Collar
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(-8, -65 + bob); ctx.lineTo(0, -55 + bob); ctx.lineTo(8, -65 + bob); ctx.closePath(); ctx.fill();
+  } else {
+    // Street Thug: t-shirt
+    ctx.fillStyle = flashTimer > 0 ? '#ffff00' : bodyColor;
+    ctx.beginPath(); ctx.roundRect(-14, -63 + bob, 28, 35, 4); ctx.fill();
+  }
+
+  // Arms
+  ctx.fillStyle = '#8d5524';
+  const armAttack = Math.sin(anim * 0.3) * 15;
+  ctx.save();
+  ctx.translate(-16, -55 + bob);
+  ctx.rotate(armAttack * 0.02);
+  ctx.beginPath(); ctx.roundRect(-4, 0, 8, 26, 4); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(16, -55 + bob);
+  ctx.rotate(-armAttack * 0.02);
+  ctx.beginPath(); ctx.roundRect(-4, 0, 8, 26, 4); ctx.fill();
+  ctx.restore();
+
+  // Head
+  const skinTones = { thug: '#6d4c41', tout: '#795548', boss: '#4e342e' };
+  ctx.fillStyle = skinTones[type] || '#8d5524';
+  ctx.beginPath(); ctx.ellipse(0, -78 + bob, type === 'boss' ? 16 : 13, type === 'boss' ? 17 : 14, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Hair/hat
+  if (type === 'boss') {
+    ctx.fillStyle = '#b71c1c';
+    ctx.beginPath(); ctx.roundRect(-16, -96 + bob, 32, 12, 3); ctx.fill();
+    ctx.fillStyle = '#7f0000';
+    ctx.beginPath(); ctx.roundRect(-20, -90 + bob, 40, 6, 2); ctx.fill();
+  } else if (type === 'tout') {
+    ctx.fillStyle = '#ff8f00';
+    ctx.beginPath(); ctx.arc(0, -90 + bob, 13, Math.PI, 0); ctx.fill();
+  } else {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath(); ctx.ellipse(0, -89 + bob, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(-4, -80 + bob, 3, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(4, -80 + bob, 3, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  // Angry pupils
+  ctx.fillStyle = '#f00';
+  ctx.beginPath(); ctx.ellipse(-4, -79 + bob, 1.5, 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(4, -79 + bob, 1.5, 2, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore(); // unflip
+
+  // HP bar
+  if (!dead && maxHp > 1) {
+    const bw = 40, bh = 5;
+    const bx = x - bw / 2, by = y - 118;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = hp === 1 ? '#f44336' : '#4caf50';
+    ctx.fillRect(bx, by, bw * (hp / maxHp), bh);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(bx, by, bw, bh);
+  }
+
+  // Hit index indicator (which side to hit)
+  if (!dead) {
+    const seq = e.sequence;
+    const cur = seq[e.hitIndex];
+    // 'front' = hit from origin side, 'back' = opposite
+    // dir=1 (moving right, came from left): front = LEFT side = tap left
+    // dir=-1 (moving left, came from right): front = RIGHT side = tap right
+    let needLeft, needRight;
+    if (e.dir === 1) {
+      needLeft = cur === 'front';
+      needRight = cur === 'back';
+    } else {
+      needLeft = cur === 'back';
+      needRight = cur === 'front';
+    }
+
+    ctx.font = 'bold 11px Arial';
+    ctx.textAlign = 'center';
+    if (needLeft) {
+      ctx.fillStyle = '#ffe500';
+      ctx.fillText('◄', x - 28, y - 75);
+    } else if (needRight) {
+      ctx.fillStyle = '#ffe500';
+      ctx.fillText('►', x + 28, y - 75);
+    }
+  }
+
+  ctx.restore();
+}
+
+// --- PARTICLES ---
+function spawnHitParticles(x, y, color) {
+  for (let i = 0; i < 14; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 5;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 3,
+      life: 30 + Math.random() * 20,
+      maxLife: 50,
+      color,
+      r: 3 + Math.random() * 5,
+    });
+  }
+}
+
+function spawnHitText(x, y, text, color) {
+  hitFlashes.push({ x, y, text, color, life: 40, maxLife: 40, vy: -2 });
+}
+
+// --- BACKGROUND ---
+function drawBackground() {
+  // Sky gradient - Cairo Road dusk
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+  sky.addColorStop(0, '#1a0a00');
+  sky.addColorStop(0.3, '#7a2c0a');
+  sky.addColorStop(0.6, '#c0601a');
+  sky.addColorStop(1, '#e08030');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H * 0.6);
+
+  // Sun / glow
+  const sunGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 0, W * 0.5, H * 0.35, 120);
+  sunGrad.addColorStop(0, 'rgba(255,200,50,0.6)');
+  sunGrad.addColorStop(0.3, 'rgba(255,100,0,0.3)');
+  sunGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sunGrad;
+  ctx.fillRect(0, 0, W, H * 0.6);
+
+  ctx.fillStyle = '#ffd54f';
+  ctx.beginPath(); ctx.ellipse(W * 0.5, H * 0.35, 30, 30, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Buildings silhouette
+  ctx.fillStyle = '#1a0a00';
+  const bldgs = [
+    [0, 0.55, 60, 0.25], [55, 0.52, 40, 0.28], [90, 0.48, 70, 0.32],
+    [155, 0.55, 50, 0.25], [200, 0.45, 80, 0.35], [275, 0.52, 55, 0.28],
+    [325, 0.47, 65, 0.33], [385, 0.54, 50, 0.26], [430, 0.50, 55, 0.30],
+  ];
+  bldgs.forEach(([bx, by, bw, bh]) => {
+    ctx.fillRect(bx, H * by, bw, H * bh + 10);
+    // Windows
+    ctx.fillStyle = 'rgba(255,200,50,0.6)';
+    for (let wy = H * by + 8; wy < H * (by + bh) - 5; wy += 14) {
+      for (let wx = bx + 5; wx < bx + bw - 5; wx += 12) {
+        if (Math.random() > 0.3) {
+          ctx.fillRect(wx, wy, 5, 7);
+        }
+      }
+    }
+    ctx.fillStyle = '#1a0a00';
+  });
+
+  // Ground
+  const gndGrad = ctx.createLinearGradient(0, H * 0.62, 0, H);
+  gndGrad.addColorStop(0, '#3d2b1f');
+  gndGrad.addColorStop(1, '#1a0a00');
+  ctx.fillStyle = gndGrad;
+  ctx.fillRect(0, H * 0.62, W, H * 0.38);
+
+  // Road
+  ctx.fillStyle = '#2c1f14';
+  ctx.fillRect(0, GROUND - 20, W, 40);
+
+  // Road markings
+  ctx.strokeStyle = '#f9a825';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([30, 20]);
+  ctx.beginPath(); ctx.moveTo(0, GROUND - 1); ctx.lineTo(W, GROUND - 1); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Sidewalk
+  ctx.fillStyle = '#5a4a3a';
+  ctx.fillRect(0, GROUND + 20, W, 20);
+
+  // Street lamps
+  [80, 300, 420].forEach(lx => {
+    ctx.strokeStyle = '#4a3a2a';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(lx, GROUND + 18); ctx.lineTo(lx, GROUND - 110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(lx, GROUND - 110); ctx.lineTo(lx + 20, GROUND - 110); ctx.stroke();
+    // Lamp glow
+    const lampGrad = ctx.createRadialGradient(lx + 20, GROUND - 110, 0, lx + 20, GROUND - 110, 60);
+    lampGrad.addColorStop(0, 'rgba(255,200,50,0.4)');
+    lampGrad.addColorStop(1, 'rgba(255,150,0,0)');
+    ctx.fillStyle = lampGrad;
+    ctx.fillRect(lx - 40, GROUND - 170, 120, 120);
+    ctx.fillStyle = '#ffe57f';
+    ctx.beginPath(); ctx.ellipse(lx + 20, GROUND - 112, 5, 5, 0, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Shops signs
+  ctx.fillStyle = '#b87333';
+  ctx.fillRect(10, GROUND - 55, 70, 20);
+  ctx.fillStyle = '#ffe500';
+  ctx.font = 'bold 9px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('CAIRO RD MARKET', 45, GROUND - 41);
+
+  ctx.fillStyle = '#1b5e20';
+  ctx.fillRect(W - 80, GROUND - 55, 70, 20);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('SHOPRITE', W - 45, GROUND - 41);
+}
+
+// --- HIT ZONE HIGHLIGHTS ---
+function drawHitZones(attacking) {
+  if (attacking && playerAttackDir !== 0) {
+    const side = playerAttackDir < 0 ? 'left' : 'right';
+    ctx.fillStyle = 'rgba(255,229,0,0.08)';
+    if (side === 'left') ctx.fillRect(0, 0, W / 2, H);
+    else ctx.fillRect(W / 2, 0, W / 2, H);
+  }
+
+  // Touch zone divider hint
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath(); ctx.moveTo(W / 2, H * 0.2); ctx.lineTo(W / 2, H * 0.95); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// --- UI ---
+function updateUI() {
+  document.getElementById('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(3 - lives);
+  document.getElementById('score-display').textContent = score;
+  document.getElementById('level-display').textContent = `LVL ${level}`;
+}
+
+// --- TITLE SCREEN ---
+function drawTitle() {
+  // BG
+  drawBackground();
+
+  // Overlay
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Title
+  ctx.save();
+  ctx.textAlign = 'center';
+
+  // Shadow glow
+  ctx.shadowColor = '#b87333';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#ffe500';
+  ctx.font = 'bold 80px Arial Black, Arial';
+  ctx.fillText('TAMANGA', W / 2, H * 0.28);
+
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 18px Arial';
+  ctx.fillStyle = '#4caf50';
+  ctx.fillText('LUSAKA STREET FIGHTER', W / 2, H * 0.37);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(W / 2 - 140, H * 0.44, 280, 150);
+  ctx.strokeStyle = '#b87333';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(W / 2 - 140, H * 0.44, 280, 150);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 14px Arial';
+  ctx.fillText('HOW TO PLAY', W / 2, H * 0.44 + 26);
+
+  ctx.fillStyle = '#ccc';
+  ctx.font = '13px Arial';
+  ctx.fillText('TAP LEFT half → attack left', W / 2, H * 0.44 + 54);
+  ctx.fillText('TAP RIGHT half → attack right', W / 2, H * 0.44 + 76);
+  ctx.fillText('Hit enemies from the right side!', W / 2, H * 0.44 + 98);
+  ctx.fillStyle = '#ffe500';
+  ctx.fillText('◄ = arrow shows which side to hit', W / 2, H * 0.44 + 120);
+  ctx.fillStyle = '#ccc';
+  ctx.fillText('Arrow keys work on desktop', W / 2, H * 0.44 + 140);
+
+  // Pulsing tap to start
+  const pulse = 0.7 + 0.3 * Math.sin(frameCount * 0.06);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#ffe500';
+  ctx.font = 'bold 22px Arial Black, Arial';
+  ctx.fillText('TAP TO START', W / 2, H * 0.73);
+  ctx.globalAlpha = 1;
+
+  // Draw player preview
+  ctx.restore();
+  drawPlayer(false);
+
+  // Enemy previews
+  [
+    { type: 'thug', x: W * 0.15 },
+    { type: 'tout', x: W * 0.82 },
+    { type: 'boss', x: W * 0.85 },
+  ];
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#b87333';
+  ctx.font = '11px Arial';
+  ctx.fillText('CAIRO ROAD · LUSAKA · ZAMBIA', W / 2, H - 16);
+}
+
+// --- GAME OVER ---
+function drawGameOver() {
+  drawBackground();
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#f44336';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = '#f44336';
+  ctx.font = 'bold 60px Arial Black, Arial';
+  ctx.fillText('GAME OVER', W / 2, H * 0.3);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#ffe500';
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText(`SCORE: ${score}`, W / 2, H * 0.45);
+
+  const grade = score >= 500 ? 'BWANA!' : score >= 250 ? 'NDIMWE!' : score >= 100 ? 'ZIKOMO!' : 'CHABE...';
+  ctx.fillStyle = '#4caf50';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText(grade, W / 2, H * 0.54);
+
+  const pulse = 0.7 + 0.3 * Math.sin(frameCount * 0.08);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 20px Arial';
+  ctx.fillText('TAP TO PLAY AGAIN', W / 2, H * 0.68);
+  ctx.globalAlpha = 1;
+}
+
+// --- ATTACK ---
+function attack(side) {
+  // side: 'left' or 'right'
+  playerAttackDir = side === 'left' ? -1 : 1;
+  playerAttackTimer = 18;
+
+  // Hit flash
+  hitFlashes.push({
+    x: side === 'left' ? W * 0.25 : W * 0.75,
+    y: GROUND - 60,
+    text: side === 'left' ? '◄ POW!' : 'POW! ►',
+    color: C.yellow,
+    life: 20, maxLife: 20, vy: -1.5,
+  });
+
+  let hit = false;
+  enemies.forEach(e => {
+    if (e.dead) return;
+
+    // Determine if this side hits the enemy's current required hit
+    const seq = e.sequence;
+    const cur = seq[e.hitIndex];
+    let requiredSide;
+    // dir=1: from left, facing right
+    // front = hit from left side (player attacks left)
+    // back = hit from right side (player attacks right)
+    if (e.dir === 1) {
+      requiredSide = cur === 'front' ? 'left' : 'right';
+    } else {
+      requiredSide = cur === 'front' ? 'right' : 'left';
+    }
+
+    // Enemy must be close enough
+    const dx = Math.abs(e.x - PLAYER_X);
+    if (dx > W * 0.65) return;
+
+    if (side === requiredSide) {
+      e.hp--;
+      e.hitIndex++;
+      e.flashTimer = 12;
+      spawnHitParticles(e.x, e.y - 60, C.yellow);
+      const hitTexts = ['POW!', 'ZIGA!', 'AIYE!', 'BANG!'];
+      spawnHitText(e.x, e.y - 90, hitTexts[Math.floor(Math.random() * hitTexts.length)], C.yellow);
+      hit = true;
+
+      if (e.hp <= 0) {
+        e.dead = true;
+        e.deathTimer = 0;
+        score += e.points * level;
+        spawnHitParticles(e.x, e.y - 40, '#ff8c00');
+        spawnHitParticles(e.x, e.y - 80, C.yellow);
+        spawnHitText(e.x, e.y - 110, `+${e.points * level}`, C.green);
+        updateUI();
+      }
+
+      // Market Tout switches direction after first hit
+      if (e.type === 'tout' && e.hp === 1) {
+        e.dir *= -1;
+        e.speed *= 1.3;
+      }
+    }
+  });
+}
+
+// --- MAIN LOOP ---
+function update() {
+  frameCount++;
+
+  if (state !== 'playing') return;
+
+  // Level progression
+  const newLevel = Math.floor(score / 100) + 1;
+  if (newLevel !== level) {
+    level = newLevel;
+    spawnInterval = Math.max(40, 120 - level * 12);
+    updateUI();
+  }
+
+  // Spawn
+  spawnTimer++;
+  if (spawnTimer >= spawnInterval) {
+    spawnTimer = 0;
+    spawnEnemy();
+    // Higher levels spawn 2 at once sometimes
+    if (level >= 3 && Math.random() < 0.25) spawnEnemy();
+  }
+
+  // Update player attack timer
+  if (playerAttackTimer > 0) playerAttackTimer--;
+  else playerAttackDir = 0;
+
+  // Update enemies
+  enemies.forEach(e => {
+    if (e.dead) {
+      e.deathTimer++;
+      return;
+    }
+    e.x += e.speed * e.dir;
+    e.anim++;
+    if (e.flashTimer > 0) e.flashTimer--;
+
+    // Boss telegraph
+    if (e.type === 'boss') {
+      const dist = Math.abs(e.x - PLAYER_X);
+      if (dist < 160) {
+        e.telegraphTimer++;
+      }
+    }
+
+    // Enemy reaches player
+    const dist = Math.abs(e.x - PLAYER_X);
+    if (dist < 30) {
+      e.dead = true;
+      e.deathTimer = 0;
+      lives--;
+      shakeTimer = 20;
+      spawnHitParticles(PLAYER_X, PLAYER_Y - 60, '#f44336');
+      spawnHitText(PLAYER_X, PLAYER_Y - 100, 'AIYEE!', '#f44336');
+      updateUI();
+      if (lives <= 0) {
+        state = 'gameover';
+      }
+    }
+  });
+
+  // Cleanup dead enemies
+  enemies = enemies.filter(e => !(e.dead && e.deathTimer > 30));
+
+  // Update particles
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.3;
+    p.life--;
+  });
+  particles = particles.filter(p => p.life > 0);
+
+  // Update hit texts
+  hitFlashes.forEach(h => { h.y += h.vy; h.life--; });
+  hitFlashes = hitFlashes.filter(h => h.life > 0);
+
+  // Screen shake
+  if (shakeTimer > 0) {
+    shakeX = (Math.random() - 0.5) * 8;
+    shakeY = (Math.random() - 0.5) * 8;
+    shakeTimer--;
+  } else { shakeX = 0; shakeY = 0; }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  if (state === 'title') { drawTitle(); return; }
+  if (state === 'gameover') { drawGameOver(); return; }
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  drawBackground();
+  drawHitZones(playerAttackTimer > 0);
+
+  // Draw enemies behind player
+  enemies.filter(e => e.x < PLAYER_X).forEach(drawEnemy);
+
+  drawPlayer(playerAttackTimer > 0);
+
+  // Draw enemies in front of player
+  enemies.filter(e => e.x >= PLAYER_X).forEach(drawEnemy);
+
+  // Particles
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+
+  // Hit texts
+  hitFlashes.forEach(h => {
+    const a = h.life / h.maxLife;
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${16 + (1 - a) * 10}px Arial Black, Arial`;
+    ctx.fillStyle = h.color;
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 4;
+    ctx.fillText(h.text, h.x, h.y);
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+  });
+
+  // Screen edge tap hints (first 5 seconds)
+  if (frameCount < 300 && state === 'playing') {
+    const a = Math.min(1, (300 - frameCount) / 60);
+    ctx.globalAlpha = a * (0.5 + 0.5 * Math.sin(frameCount * 0.1));
+    ctx.fillStyle = '#ffe500';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText('◄ TAP', 12, H / 2);
+    ctx.textAlign = 'right';
+    ctx.fillText('TAP ►', W - 12, H / 2);
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// --- INPUT ---
+function startGame() {
+  enemies = []; particles = []; hitFlashes = [];
+  score = 0; lives = 3; level = 1;
+  spawnTimer = 0; spawnInterval = 120;
+  frameCount = 0; playerAttackDir = 0; playerAttackTimer = 0;
+  state = 'playing';
+  updateUI();
+}
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (state === 'title' || state === 'gameover') { startGame(); return; }
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = W / rect.width;
+  const touch = e.touches[0];
+  const tx = (touch.clientX - rect.left) * scaleX;
+  attack(tx < W / 2 ? 'left' : 'right');
+}, { passive: false });
+
+canvas.addEventListener('mousedown', e => {
+  if (state === 'title' || state === 'gameover') { startGame(); return; }
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = W / rect.width;
+  const mx = (e.clientX - rect.left) * scaleX;
+  attack(mx < W / 2 ? 'left' : 'right');
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+    if (state === 'title' || state === 'gameover') { startGame(); return; }
+    attack('left');
+  }
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+    if (state === 'title' || state === 'gameover') { startGame(); return; }
+    attack('right');
+  }
+  if (e.key === ' ' || e.key === 'Enter') {
+    if (state === 'title' || state === 'gameover') startGame();
+  }
+});
+
+// Prevent scroll on mobile
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// Resize
+window.addEventListener('resize', () => {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  canvas.style.width = (W * s) + 'px';
+  canvas.style.height = (H * s) + 'px';
+  canvas.style.position = 'absolute';
+  canvas.style.left = ((window.innerWidth - W * s) / 2) + 'px';
+  canvas.style.top = ((window.innerHeight - H * s) / 2) + 'px';
+});
+window.dispatchEvent(new Event('resize'));
+
+loop();
+</script>
+</body>
+</html>
