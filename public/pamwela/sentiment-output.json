@@ -1,0 +1,100 @@
+{
+  "generated_at": "2026-05-30T05:56:18.735Z",
+  "topics": [
+    {
+      "name": "Elections",
+      "article_count": 33,
+      "sentiment": {
+        "positive": 36,
+        "negative": 42,
+        "neutral": 21
+      },
+      "trending_terms": [
+        "upnd",
+        "elections",
+        "appeared",
+        "candidates",
+        "first"
+      ],
+      "sentiment_direction": "rising",
+      "last_article_title": "TI-Z demands investigation into withdrawal of candidates ahead of polls",
+      "last_article_url": "https://diggers.news/local/2026/05/30/ti-z-demands-investigation-into-withdrawal-of-candidates-ahead-of-polls/"
+    },
+    {
+      "name": "Economy",
+      "article_count": 1,
+      "sentiment": {
+        "positive": 100,
+        "negative": 0,
+        "neutral": 0
+      },
+      "trending_terms": [
+        "inflation",
+        "may",
+        "april",
+        "down",
+        "from"
+      ],
+      "sentiment_direction": "stable",
+      "last_article_title": "INFLATION DOWN 6.6% FOR MAY FROM 6.8% in APRIL",
+      "last_article_url": "https://zambianobserver.com/inflation-down-6-6-for-may-from-6-8-in-april/"
+    },
+    {
+      "name": "Mining",
+      "article_count": 4,
+      "sentiment": {
+        "positive": 25,
+        "negative": 50,
+        "neutral": 25
+      },
+      "trending_terms": [
+        "copper",
+        "yuyi",
+        "elections",
+        "hichilema",
+        "politicians"
+      ],
+      "sentiment_direction": "rising",
+      "last_article_title": "Private sector revenue vital to economic growth – President Hichilema",
+      "last_article_url": "https://www.lusakatimes.com/2026/05/29/private-sector-revenue-vital-to-economic-growth-president-hichilema/"
+    },
+    {
+      "name": "Football",
+      "article_count": 2,
+      "sentiment": {
+        "positive": 50,
+        "negative": 0,
+        "neutral": 50
+      },
+      "trending_terms": [
+        "copper",
+        "queens",
+        "expected",
+        "hauptle",
+        "kangwanda"
+      ],
+      "sentiment_direction": "rising",
+      "last_article_title": "Kangwanda Crowned Super League Player of the Season",
+      "last_article_url": "https://www.lusakatimes.com/2026/05/30/kangwanda-crowned-super-league-player-of-the-season/"
+    },
+    {
+      "name": "Government",
+      "article_count": 29,
+      "sentiment": {
+        "positive": 66,
+        "negative": 24,
+        "neutral": 10
+      },
+      "trending_terms": [
+        "president",
+        "upnd",
+        "appeared",
+        "first",
+        "observer"
+      ],
+      "sentiment_direction": "rising",
+      "last_article_title": "Gary betrayed HH on Bill 7, he never stated his frustrations to him – State House",
+      "last_article_url": "https://diggers.news/local/2026/05/30/gary-betrayed-hh-on-bill-7-he-never-stated-his-frustrations-to-him-state-house/"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=320, initial-scale=1" />
+  <title>PaMwela Sentiment Brief</title>
+  <link rel="stylesheet" href="widget.css" />
+</head>
+<body>
+  <div id="root" class="widget">
+    <div class="state">
+      <div class="state__title">Loading…</div>
+      <div>Fetching the latest brief</div>
+    </div>
+  </div>
+
+  <script>
+    // PaMwela-ZambiaPredict widget logic. Reads sentiment-output.json and
+    // renders one card per topic. Pure vanilla JS, no libraries.
+
+    const DIRECTION = {
+      rising: { symbol: '▲', cls: 'direction--rising', label: 'rising' },   // up triangle
+      falling: { symbol: '▼', cls: 'direction--falling', label: 'falling' }, // down triangle
+      stable: { symbol: '–', cls: 'direction--stable', label: 'stable' },    // en dash
+    };
+
+    // Escape user/feed-derived text before inserting into the DOM as HTML.
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Format an ISO timestamp into a readable "last updated" string.
+    function formatTimestamp(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return 'unknown';
+      return d.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    // Build the HTML for one topic card.
+    function renderCard(topic) {
+      const dir = DIRECTION[topic.sentiment_direction] || DIRECTION.stable;
+      const s = topic.sentiment || { positive: 0, negative: 0, neutral: 0 };
+
+      // Sentiment bar segments. With zero articles all values are 0; the bar's
+      // own grey background then shows through as a neutral/empty state.
+      const bar = `
+        <div class="bar" role="img" aria-label="Sentiment: ${s.positive}% positive, ${s.neutral}% neutral, ${s.negative}% negative">
+          <div class="bar__seg bar__seg--pos" style="width:${s.positive}%"></div>
+          <div class="bar__seg bar__seg--neu" style="width:${s.neutral}%"></div>
+          <div class="bar__seg bar__seg--neg" style="width:${s.negative}%"></div>
+        </div>`;
+
+      const terms = Array.isArray(topic.trending_terms) ? topic.trending_terms : [];
+      const tags = terms.length
+        ? `<div class="tags">${terms
+            .map((t) => `<span class="tag">${escapeHtml(t)}</span>`)
+            .join('')}</div>`
+        : `<div class="tags__empty">No trending terms yet</div>`;
+
+      return `
+        <div class="card">
+          <div class="card__top">
+            <span class="card__name">${escapeHtml(topic.name)}</span>
+            <span class="card__meta">
+              <span class="card__count">${topic.article_count} article${topic.article_count === 1 ? '' : 's'}</span>
+              <span class="direction ${dir.cls}" title="${dir.label}">${dir.symbol}</span>
+            </span>
+          </div>
+          ${bar}
+          <div class="legend">
+            <span class="legend__item"><span class="legend__dot legend__dot--pos"></span>${s.positive}%</span>
+            <span class="legend__item"><span class="legend__dot legend__dot--neu"></span>${s.neutral}%</span>
+            <span class="legend__item"><span class="legend__dot legend__dot--neg"></span>${s.negative}%</span>
+          </div>
+          ${tags}
+        </div>`;
+    }
+
+    // Render the full widget from a parsed data object.
+    function renderWidget(data) {
+      const topics = Array.isArray(data.topics) ? data.topics : [];
+      const cards = topics.map(renderCard).join('');
+
+      return `
+        <div class="widget__header">
+          <span class="widget__title">PaMwela Brief</span>
+          <span class="widget__subtitle">ZambiaPredict</span>
+        </div>
+        ${cards}
+        <div class="widget__footer">Last updated: ${formatTimestamp(data.generated_at)}</div>`;
+    }
+
+    // "Data unavailable" fallback when the JSON is missing or invalid.
+    function renderUnavailable() {
+      return `
+        <div class="state">
+          <div class="state__title">Data unavailable</div>
+          <div>The sentiment brief has not been generated yet.</div>
+        </div>`;
+    }
+
+    async function init() {
+      const root = document.getElementById('root');
+      try {
+        const res = await fetch('sentiment-output.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        root.innerHTML = renderWidget(data);
+      } catch (err) {
+        root.innerHTML = renderUnavailable();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

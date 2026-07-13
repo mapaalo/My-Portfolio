@@ -1,0 +1,195 @@
+/* PaMwela-ZambiaPredict embeddable sentiment widget.
+   320px wide, dark theme, iframe-friendly. No external frameworks. */
+
+:root {
+  --bg: #1a1a2e;
+  --card: #23233f;
+  --text: #ffffff;
+  --muted: #9a9ab5;
+  --accent: #00d4ff;
+  --pos: #2ecc71;
+  --neu: #6c6c80;
+  --neg: #e74c3c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.widget {
+  padding: 12px;
+}
+
+.widget__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.widget__title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.widget__subtitle {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Topic card */
+.card {
+  background: var(--card);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.card__name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card__count {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.direction {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.direction--rising {
+  color: var(--pos);
+}
+
+.direction--falling {
+  color: var(--neg);
+}
+
+.direction--stable {
+  color: var(--muted);
+}
+
+/* Sentiment bar */
+.bar {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--neu);
+  margin-bottom: 6px;
+}
+
+.bar__seg {
+  height: 100%;
+}
+
+.bar__seg--pos {
+  background: var(--pos);
+}
+
+.bar__seg--neu {
+  background: var(--neu);
+}
+
+.bar__seg--neg {
+  background: var(--neg);
+}
+
+.legend {
+  display: flex;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.legend__item {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.legend__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend__dot--pos { background: var(--pos); }
+.legend__dot--neu { background: var(--neu); }
+.legend__dot--neg { background: var(--neg); }
+
+/* Trending term tags */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgba(0, 212, 255, 0.12);
+  color: var(--accent);
+  border: 1px solid rgba(0, 212, 255, 0.3);
+}
+
+.tags__empty {
+  font-size: 10px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Footer */
+.widget__footer {
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* States */
+.state {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.state__title {
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
